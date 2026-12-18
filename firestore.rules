@@ -1,0 +1,121 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (
+          request.auth.token.email in ['cnarniz@gmail.com', 'admin@okulgo.com'] &&
+          request.auth.token.email_verified == true
+        ) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.size() >= 5 && email.size() <= 160 && email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isValidAvatarConfig(cfg) {
+      return cfg is map &&
+        cfg.keys().hasOnly(['colorPreset', 'accessory', 'aura', 'frame']) &&
+        (!('colorPreset' in cfg) || cfg.colorPreset in ['azure', 'emerald', 'violet', 'amber', 'rose', 'orange', 'cyan', 'midnight']) &&
+        (!('accessory' in cfg) || cfg.accessory in ['none', 'grad_cap', 'crown', 'headphones', 'sunglasses', 'star_glasses', 'beanie', 'bowtie']) &&
+        (!('aura' in cfg) || cfg.aura in ['none', 'sparkle', 'flame', 'star', 'heart', 'rainbow']) &&
+        (!('frame' in cfg) || cfg.frame in ['glass', 'aurora', 'gold', 'neon']);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['id', 'name', 'email', 'grade', 'role', 'subscriptionTier', 'createdAt']) &&
+        data.keys().hasOnly([
+          'id', 'firebaseUid', 'name', 'username', 'email', 'grade', 'section', 'school',
+          'role', 'branch', 'subscriptionTier', 'avatarConfig', 'authProvider', 'emailVerified',
+          'emailVerifiedAt', 'createdAt', 'lastLoginAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        (!('username' in data) || (data.username is string && data.username.size() >= 3 && data.username.size() <= 24 && data.username.matches('^[a-z0-9_.]+$'))) &&
+        isValidEmail(data.email) &&
+        data.grade is string && data.grade.size() > 0 && data.grade.size() <= 40 &&
+        data.role in ['student', 'teacher', 'admin'] &&
+        data.subscriptionTier in ['free', 'plus', 'pro'] &&
+        (!('avatarConfig' in data) || isValidAvatarConfig(data.avatarConfig)) &&
+        data.createdAt is string && data.createdAt.size() > 0 && data.createdAt.size() <= 64 &&
+        (!('firebaseUid' in data) || (data.firebaseUid is string && data.firebaseUid.size() <= 128)) &&
+        (!('section' in data) || (data.section is string && data.section.size() <= 40)) &&
+        (!('school' in data) || (data.school is string && data.school.size() <= 140)) &&
+        (!('branch' in data) || (data.branch is string && data.branch.size() <= 80)) &&
+        (!('authProvider' in data) || data.authProvider in ['password', 'google']) &&
+        (!('emailVerified' in data) || data.emailVerified is bool) &&
+        (!('emailVerifiedAt' in data) || (data.emailVerifiedAt is string && data.emailVerifiedAt.size() <= 64)) &&
+        (!('lastLoginAt' in data) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 64));
+    }
+
+    function uidMatchesDoc(userId) {
+      return isOwner(userId) || (
+        isAuthenticated() &&
+        resource != null &&
+        resource.data.firebaseUid == request.auth.uid
+      );
+    }
+
+    // User profile documents: PII strictly protected (only owner or verified admin can read/write)
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin() || (
+        isAuthenticated() &&
+        resource != null &&
+        resource.data.firebaseUid == request.auth.uid
+      );
+      allow list: if isAdmin();
+
+      allow create: if isAuthenticated() &&
+        isValidUserProfile(request.resource.data) &&
+        (
+          (
+            isOwner(userId) &&
+            request.resource.data.email == request.auth.token.email &&
+            request.resource.data.role in ['student', 'teacher'] &&
+            request.resource.data.subscriptionTier == 'free'
+          ) ||
+          isAdmin()
+        );
+
+      allow update: if isAuthenticated() &&
+        isValidUserProfile(request.resource.data) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        (
+          (
+            uidMatchesDoc(userId) &&
+            request.resource.data.email == resource.data.email &&
+            request.resource.data.role == resource.data.role &&
+            request.resource.data.subscriptionTier == resource.data.subscriptionTier
+          ) ||
+          isAdmin()
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // Connection test helper path
+    match /test/connection {
+      allow read: if isAuthenticated();
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

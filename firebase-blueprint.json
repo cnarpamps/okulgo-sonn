@@ -1,0 +1,94 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "okulGO registered user profile for students, teachers, and admins",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Server-assigned user ID or Firebase UID"
+        },
+        "firebaseUid": {
+          "type": "string",
+          "description": "Firebase Authentication UID when signed in with Google"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name"
+        },
+        "username": {
+          "type": "string",
+          "description": "Unique normalized handle (lowercase letters, digits, dot, underscore)"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized email address"
+        },
+        "grade": {
+          "type": "string",
+          "description": "Class level (5. Sınıf - 8. Sınıf or Tüm Sınıflar)"
+        },
+        "section": {
+          "type": "string",
+          "description": "Class section"
+        },
+        "school": {
+          "type": "string",
+          "description": "Optional school name"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "teacher", "admin"]
+        },
+        "branch": {
+          "type": "string",
+          "description": "Teacher subject branch"
+        },
+        "subscriptionTier": {
+          "type": "string",
+          "enum": ["free", "plus", "pro"]
+        },
+        "avatarConfig": {
+          "type": "object",
+          "description": "Robi mascot customization options (colorPreset, accessory, aura, frame)",
+          "properties": {
+            "colorPreset": { "type": "string" },
+            "accessory": { "type": "string" },
+            "aura": { "type": "string" },
+            "frame": { "type": "string" }
+          }
+        },
+        "authProvider": {
+          "type": "string",
+          "enum": ["password", "google"]
+        },
+        "emailVerified": {
+          "type": "boolean"
+        },
+        "emailVerifiedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "name", "email", "grade", "role", "subscriptionTier", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Registered okulGO user profiles; readable and writable by the owning user or verified admins"
+    }
+  }
+}
